@@ -1,0 +1,66 @@
+.IFNDEF TIME
+.EQU TIME,1
+
+///////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////
+
+.IFDEF VERBOSE_LOGS
+	.INCLUDE "IO/LOG_FILE.S"
+	.INCLUDE "IO/LOG_TEXT.S"
+	.INCLUDE "IO/LOG_DECIMAL.S"
+.ENDIF
+
+.MACRO _BOOT_CLOCK_MS // RETURNS MS IN X0
+
+	SUB SP,SP,48
+	STR LR,[SP,0]
+	STP X1,X2,[SP,16]
+	STP X3,X8,[SP,32]
+	BL BOOT_CLOCK_MS
+	LDR LR,[SP,0]
+	LDP X1,X2,[SP,16]
+	LDP X3,X8,[SP,32]
+	ADD SP,SP,48
+
+.ENDM
+
+///////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////
+
+.ALIGN 2
+
+BOOT_CLOCK_MS: // RETURNS MS IN X0
+
+	SUB SP, SP, 16
+	MOV X0, 1 // MONOTONIC CLOCK
+	MOV X1, SP // WHERE TO DUMP TIMESPEC
+	MOV X8, SYS_CLOCK_GETTIME	
+	SVC 0
+
+	LDP X1, X2, [SP] // X1 = SEC, X2 = NANOSEC
+	ADD SP, SP, 16
+	MOV X3, 1000
+	MUL X1, X1, X3 // 1000*SEC
+	MOVZ X3, 0X4240
+	MOVK X3, 0XF, LSL 16 // TRICK TO PUT 1 MILLION IN X3
+	UDIV X2, X2, X3 // NANOSEC/1E6 = MS (0-999)
+	ADD X0, X1, X2 // TOTAL TIME IN MS	
+
+.IFDEF VERBOSE_LOGS
+	_LOG_NULL_TERM_STRING TIME_BOOT_CLOCK_MS_STRING1
+	_LOG_DECIMAL X0	
+	_LOG_NULL_TERM_STRING TIME_BOOT_CLOCK_MS_STRING2
+.ENDIF
+
+	RET
+
+.IFDEF VERBOSE_LOGS
+
+TIME_BOOT_CLOCK_MS_STRING1:
+	.ASCIZ "QUERIED BOOT CLOCK: \0"
+TIME_BOOT_CLOCK_MS_STRING2:
+	.ASCIZ " MS\n\0"
+
+.ENDIF
+
+.ENDIF
